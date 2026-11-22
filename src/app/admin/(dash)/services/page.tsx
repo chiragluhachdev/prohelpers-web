@@ -8,7 +8,7 @@ import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { QuestionEditor, type ServiceOption } from "@/components/QuestionEditor";
 import {
   Badge, Button, Card, Cell, EmptyState, ErrorNote, Field, Input,
-  Modal, PageHeader, Row, SkeletonRows, Table, Textarea, Toggle,
+  Modal, PageHeader, Row, Select, SkeletonRows, Table, Textarea, Toggle,
 } from "@/components/ui";
 
 export type { ServiceOption } from "@/components/QuestionEditor";
@@ -24,6 +24,7 @@ type Service = {
   icon: string;
   basePrice: number;
   inclusions?: string[];
+  keywords?: string[];
   durationLabel: string;
   defaultDurationMins: number;
   sortOrder: number;
@@ -31,9 +32,15 @@ type Service = {
 };
 
 type Draft = Partial<Service> & { code?: string };
+type CategoryRow = { _id: string; name: string; active: boolean; comingSoon?: boolean };
 
 export default function ServicesPage() {
   const { data, error, loading, reload } = useApi<{ services: Service[] }>("/api/admin/services");
+  // A service is filed under one of these — the same tiles the customer app shows.
+  const { data: categoryRows } = useApi<CategoryRow[]>("/api/admin/categories");
+  const categoryList = categoryRows ?? [];
+  const isCategory = (name?: string) =>
+    !!name && categoryList.some((c) => c.name.toLowerCase() === name.toLowerCase());
 
   const [editing, setEditing] = useState<Service | null>(null);
   const [creating, setCreating] = useState(false);
@@ -149,7 +156,7 @@ export default function ServicesPage() {
           <Button
             onClick={() => {
               setCreating(true);
-              setDraft({ icon: "🧹", category: "Cleaning", durationLabel: "1 - 2 hours", defaultDurationMins: 90 });
+              setDraft({ icon: "🧹", category: categoryList[0]?.name ?? "", durationLabel: "1 - 2 hours", defaultDurationMins: 90 });
             }}
           >
             Add service
@@ -234,7 +241,13 @@ export default function ServicesPage() {
                     </span>
                     <div className="min-w-0">
                       <p className="font-medium">{s.name}</p>
-                      <p className="line-clamp-1 text-xs text-ink-muted">{s.description || s.category}</p>
+                      <p className="line-clamp-1 text-xs text-ink-muted">
+                        {categoryRows && !isCategory(s.category) ? (
+                          <span className="text-rose-600">Not in any category — edit to pick one</span>
+                        ) : (
+                          s.category
+                        )}
+                      </p>
                     </div>
                   </div>
                 </Cell>
@@ -402,13 +415,43 @@ export default function ServicesPage() {
                 onChange={(e) => setDraft((d) => ({ ...d, defaultDurationMins: Number(e.target.value) }))}
               />
             </Field>
-            <Field label="Category">
-              <Input
-                value={draft.category ?? ""}
+            <Field
+              label="Category"
+              hint={
+                categoryList.length === 0
+                  ? "Add a category under Categories first."
+                  : "Where the app lists it. Manage the list under Categories."
+              }
+            >
+              <Select
+                value={isCategory(draft.category) ? categoryList.find((c) => c.name.toLowerCase() === draft.category!.toLowerCase())!.name : draft.category ?? ""}
                 onChange={(e) => setDraft((d) => ({ ...d, category: e.target.value }))}
-              />
+              >
+                {!isCategory(draft.category) && (
+                  <option value={draft.category ?? ""} disabled>
+                    {draft.category ? `${draft.category} (not a category — pick one)` : "Choose a category…"}
+                  </option>
+                )}
+                {categoryList.map((c) => (
+                  <option key={c._id} value={c.name}>
+                    {c.name}
+                    {!c.active ? " (hidden)" : c.comingSoon ? " (coming soon)" : ""}
+                  </option>
+                ))}
+              </Select>
             </Field>
           </div>
+
+          <Field
+            label="Search keywords"
+            hint="Comma-separated words customers might search for, e.g. maid, bai, jhadu pocha. The name, category and checklist are already searched."
+          >
+            <Input
+              value={(draft.keywords ?? []).join(", ")}
+              placeholder="maid, bai, safai"
+              onChange={(e) => setDraft((d) => ({ ...d, keywords: e.target.value.split(",").map((w) => w.trimStart()) }))}
+            />
+          </Field>
 
           <div className="flex justify-end gap-2 border-t border-line pt-4">
             <Button variant="ghost" onClick={closeForm}>Cancel</Button>

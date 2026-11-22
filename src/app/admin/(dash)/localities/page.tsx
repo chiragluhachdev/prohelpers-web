@@ -404,6 +404,26 @@ function PriceList({
         </div>
       </Card>
 
+      {/* First, because starting from another locality's list is usually the quickest way in. */}
+      {localities.length > 1 && (
+        <Card>
+          <SectionTitle title="Start from another locality" />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[13px] text-ink-soft">Copy every price from</span>
+            <Select className="h-9 w-56" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
+              <option value="">Choose a locality…</option>
+              {localities.filter((l) => l.code !== locality.code).map((l) => (
+                <option key={l.code} value={l.code}>{l.name}</option>
+              ))}
+            </Select>
+            <Button size="sm" variant="secondary" disabled={!copyFrom || saving} onClick={copy}>Copy</Button>
+          </div>
+          <p className="mt-2 text-[12px] text-ink-muted">
+            Saved straight away as a new price version for {locality.name}. You can still adjust single prices below.
+          </p>
+        </Card>
+      )}
+
       <Card>
         <SectionTitle title="Services without a fixed price" />
         <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
@@ -478,16 +498,6 @@ function PriceList({
           <Button disabled={saving || !dirty} onClick={save}>
             {saving ? "Saving…" : dirty ? "Save as new version" : "No changes"}
           </Button>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-          <span className="text-[13px] text-ink-soft">Or copy every price from</span>
-          <Select className="h-9 w-56" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
-            <option value="">Choose a locality…</option>
-            {localities.filter((l) => l.code !== locality.code).map((l) => (
-              <option key={l.code} value={l.code}>{l.name}</option>
-            ))}
-          </Select>
-          <Button size="sm" variant="secondary" disabled={!copyFrom || saving} onClick={copy}>Copy</Button>
         </div>
         <p className="mt-2 text-[12px] text-ink-muted">
           Bookings already made keep the prices they were booked at. Changes apply to new bookings only.

@@ -17,6 +17,8 @@ type Category = {
   active: boolean;
   sortOrder: number;
   comingSoon: boolean;
+  serviceCount?: number;
+  liveServiceCount?: number;
 };
 
 type Draft = Partial<Category> & { _id?: string };
@@ -89,7 +91,7 @@ export default function CategoriesPage() {
     <>
       <PageHeader
         title="Categories"
-        subtitle="Manage the service categories displayed on the customer home screen."
+        subtitle="The tiles on the customer home screen. Every service is filed under one of these — pick it on the Services page."
         action={
           <Button
             onClick={() => {
@@ -141,6 +143,14 @@ export default function CategoriesPage() {
               >
                 <Cell className={!c.active ? "opacity-60" : ""}>
                   <p className="font-medium text-ink">{c.name}</p>
+                  {/* A live tile with nothing behind it opens an empty page in the app. */}
+                  {c.active && !c.comingSoon && !c.liveServiceCount ? (
+                    <p className="text-xs text-rose-600">No bookable services — add one under Services</p>
+                  ) : (
+                    <p className="text-xs text-ink-muted">
+                      {c.liveServiceCount ?? 0} bookable service{c.liveServiceCount === 1 ? "" : "s"}
+                    </p>
+                  )}
                 </Cell>
                 <Cell>
                   <Badge tone="sky">{c.icon}</Badge>
