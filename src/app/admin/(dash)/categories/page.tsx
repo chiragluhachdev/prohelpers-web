@@ -30,6 +30,10 @@ export default function CategoriesPage() {
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<Draft>({});
   const [busy, setBusy] = useState("");
+  /* Switching a category on or off from the list is asked first — and the
+     click no longer falls through to the row, which used to open the editor
+     with the value already flipped, so "Cancel" seemed not to undo it. */
+  const [confirmToggle, setConfirmToggle] = useState<Category | null>(null);
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
@@ -162,11 +166,13 @@ export default function CategoriesPage() {
                   {c.comingSoon ? <Badge tone="amber">Yes</Badge> : <p className="text-ink-muted">—</p>}
                 </Cell>
                 <Cell>
-                  <Toggle
-                    on={c.active}
-                    label={c.active ? "Live" : "Off"}
-                    onChange={() => toggleActive(c)}
-                  />
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <Toggle
+                      on={c.active}
+                      label={c.active ? "Live" : "Off"}
+                      onChange={() => setConfirmToggle(c)}
+                    />
+                  </div>
                 </Cell>
               </Row>
             ))}
@@ -176,6 +182,31 @@ export default function CategoriesPage() {
       {allCategories.length > 0 && (
         <p className="mt-4 text-[13px] text-ink-muted">{liveCount} live categories</p>
       )}
+
+      <Modal
+        open={!!confirmToggle}
+        title={confirmToggle?.active ? `Switch off ${confirmToggle?.name}?` : `Switch on ${confirmToggle?.name ?? ""}?`}
+        subtitle={
+          confirmToggle?.active
+            ? "Its services disappear from the app and can't be booked until you switch it back on."
+            : "Its services become visible and bookable in the app again."
+        }
+        onClose={() => setConfirmToggle(null)}
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setConfirmToggle(null)}>Cancel</Button>
+          <Button
+            disabled={!!busy}
+            onClick={async () => {
+              const c = confirmToggle;
+              setConfirmToggle(null);
+              if (c) await toggleActive(c);
+            }}
+          >
+            {confirmToggle?.active ? "Switch off" : "Switch on"}
+          </Button>
+        </div>
+      </Modal>
 
       {/* Editor Modal */}
       <Modal

@@ -97,25 +97,32 @@ const GROUPS: { title: string; blurb: string; keys: SettingField[] }[] = [
       {
         key: "helper_referral_points",
         label: "Helper referral points",
-        suffix: "₹ to a helper whose code was used",
-        help: "A referral partner is treated as a helper, so they earn this too — whoever they signed up.",
+        suffix: "₹ when a HELPER joins with someone's code",
+        help: "Paid to whoever's code was used — customer, helper or referral partner — when the person who joined is a helper.",
       },
       {
         key: "helper_joining_bonus",
         label: "Helper joining bonus",
         suffix: "₹ to a new helper who joined with a code",
-        help: "A helper can only spend it on what they owe the platform. Partners are paid this rate as well.",
+        help: "A helper can only spend it on what they owe the platform.",
       },
       {
         key: "customer_referral_points",
         label: "Customer referral points",
-        suffix: "₹ to a customer whose code was used",
+        suffix: "₹ when a CUSTOMER joins with someone's code",
+        help: "Paid to whoever's code was used — customer, helper or referral partner — when the person who joined is a customer.",
       },
       {
         key: "customer_joining_bonus",
         label: "Customer joining bonus",
         suffix: "₹ to a new customer who joined with a code",
         help: "Spendable on bookings, up to the share set below.",
+      },
+      {
+        key: "app_download_url",
+        label: "App download link",
+        type: "text",
+        help: "Where “Download the app” on a referral invite page goes. Leave empty for the Google Play listing — until the app is live there, paste the link to the APK (https://…).",
       },
       {
         key: "referral_qualify_event", label: "A referral earns its reward when", type: "select",

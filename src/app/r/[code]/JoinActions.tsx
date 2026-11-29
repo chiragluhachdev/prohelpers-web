@@ -3,17 +3,21 @@
 import { useState } from "react";
 
 const PACKAGE = "in.prohelper.app";
-const DOWNLOAD_URL =
-  process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL || `https://play.google.com/store/apps/details?id=${PACKAGE}`;
+const PLAY_URL = `https://play.google.com/store/apps/details?id=${PACKAGE}`;
 
-/** The store link, with the code attached as the install referrer when it is the Play Store. */
-function downloadUrl(code: string) {
-  if (!code || !/play\.google\.com/.test(DOWNLOAD_URL)) return DOWNLOAD_URL;
-  const sep = DOWNLOAD_URL.includes("?") ? "&" : "?";
-  return `${DOWNLOAD_URL}${sep}referrer=${encodeURIComponent(`ref=${code}`)}`;
+/**
+ * Where the button goes: the link set in the admin panel (Settings → App
+ * download link), else the build-time env, else the Play Store. A Play link
+ * carries the code as the install referrer.
+ */
+function downloadUrl(code: string, configured: string) {
+  const base = configured || process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL || PLAY_URL;
+  if (!code || !/play\.google\.com/.test(base)) return base;
+  const sep = base.includes("?") ? "&" : "?";
+  return `${base}${sep}referrer=${encodeURIComponent(`ref=${code}`)}`;
 }
 
-export function JoinActions({ code }: { code: string }) {
+export function JoinActions({ code, downloadUrl: configured = "" }: { code: string; downloadUrl?: string }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -29,7 +33,7 @@ export function JoinActions({ code }: { code: string }) {
   return (
     <div className="mt-6 grid gap-2.5">
       <a
-        href={downloadUrl(code)}
+        href={downloadUrl(code, configured)}
         onClick={() => void copy()}
         className="flex h-11 items-center justify-center rounded-[10px] bg-forest-700 text-sm font-semibold text-white hover:bg-forest-800"
       >

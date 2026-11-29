@@ -37,6 +37,7 @@ type DashboardData = {
   code: string;
   enabled: boolean;
   rewardAmount: number;
+  rewards?: { customer: number; helper: number };
   balance: number;
   totals: { totalReferrals: number; successfulReferrals: number; earned: number; redeemed: number; pendingRewards: number; };
   history: Array<{ id: string; date: string; name: string; role: string; status: string; reward: number; }>;
@@ -316,8 +317,9 @@ export default function PartnerDashboard() {
                         <div>
                           <h4 className="font-semibold text-ink text-sm">You get paid</h4>
                           <p className="text-xs text-ink-soft mt-0.5">
-                            <strong className="text-ink">{rupees(data.rewardAmount)}</strong> for everyone you sign up, customer or
-                            helper. It goes straight to your wallet, and you can ask for a payout any time.
+                            <strong className="text-ink">{rupees(data.rewards?.customer ?? data.rewardAmount)}</strong> for each customer and{" "}
+                            <strong className="text-ink">{rupees(data.rewards?.helper ?? data.rewardAmount)}</strong> for each helper you sign up,
+                            once they finish their first job. It goes straight to your wallet, and you can ask for a payout any time.
                           </p>
                         </div>
                       </div>
