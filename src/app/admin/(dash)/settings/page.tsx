@@ -344,6 +344,22 @@ const GROUPS: { title: string; blurb: string; keys: SettingField[] }[] = [
     ],
   },
   {
+    title: "Helper dues",
+    blurb: "What helpers owe from cash jobs. They pay to this UPI ID from the app (it shows a QR code), then send the transaction ID; you confirm it under Dues payments.",
+    keys: [
+      {
+        key: "dues_upi_id", label: "Pay-to UPI ID", type: "text",
+        help: "e.g. prohelper@okaxis. Leave empty and helpers are told to pay the team in cash or ask support.",
+      },
+      { key: "dues_upi_name", label: "Name shown on the UPI payment", type: "text" },
+      {
+        key: "dues_limit", label: "Stop new jobs once a helper owes more than",
+        suffix: "₹ (0 = no limit)",
+        help: "Above this they get no new job requests until they pay below it. Jobs they already accepted carry on.",
+      },
+    ],
+  },
+  {
     title: "Rejections & blocking",
     blurb: "UC-C23 — every rejection is recorded. At the threshold the account is blocked at once, admins are notified, and only an admin can unblock it (which resets the count). 0 switches a rule off.",
     keys: [
