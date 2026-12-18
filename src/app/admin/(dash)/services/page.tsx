@@ -10,6 +10,7 @@ import {
   Badge, Button, Card, Cell, EmptyState, ErrorNote, Field, Input,
   Modal, PageHeader, Row, Select, SkeletonRows, Table, Textarea, Toggle,
 } from "@/components/ui";
+import { ExportButton } from "@/components/export";
 
 export type { ServiceOption } from "@/components/QuestionEditor";
 
@@ -177,6 +178,25 @@ export default function ServicesPage() {
         activeCount={activeFilters}
         onReset={() => { setQ(""); setStatus(""); setCategory(""); setQuestions(""); }}
         summary={`${services.length} of ${allServices.length}`}
+        actions={
+          <ExportButton<Service>
+            filename="services"
+            rows={services}
+            columns={[
+              { label: "Code", value: (r) => r.code },
+              { label: "Name", value: (r) => r.name },
+              { label: "Category", value: (r) => r.category },
+              { label: "Price", value: (r) => r.basePrice },
+              { label: "Duration", value: (r) => r.durationLabel },
+              { label: "Minutes", value: (r) => r.defaultDurationMins },
+              { label: "Active", value: (r) => r.active ? "Yes" : "No" },
+              { label: "Description", value: (r) => r.description },
+              { label: "Includes", value: (r) => (r.inclusions || []).join("; ") },
+              { label: "Keywords", value: (r) => (r.keywords || []).join(", ") },
+              { label: "Order", value: (r) => r.sortOrder },
+            ]}
+          />
+        }
       >
         <SearchFilter value={q} onChange={setQ} placeholder="Name, code or description…" />
         <SelectFilter

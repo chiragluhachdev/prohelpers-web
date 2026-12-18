@@ -10,6 +10,7 @@ import {
   Badge, Card, Cell, EmptyState, ErrorNote, PageHeader,
   Row, SkeletonRows, Spinner, Stat, Table, type Tone,
 } from "@/components/ui";
+import { ExportButton, fetchAllPages } from "@/components/export";
 
 type Payment = {
   orderId: string;
@@ -69,6 +70,27 @@ function PaymentsView() {
         activeCount={activeCount}
         onReset={reset}
         summary={data ? `${data.total} payment${data.total === 1 ? "" : "s"}` : undefined}
+        actions={
+          <ExportButton<Payment>
+            filename="payments"
+            load={() => fetchAllPages<Payment>(`/api/admin/payments?${apiQuery({ ...f })}`, "payments")}
+            columns={[
+              { label: "Order", value: (r) => r.orderId },
+              { label: "Created", value: (r) => r.createdAt },
+              { label: "Paid", value: (r) => r.paidAt },
+              { label: "Booking", value: (r) => r.task?.code },
+              { label: "Customer", value: (r) => r.customer?.name },
+              { label: "Customer phone", value: (r) => r.customer?.phone },
+              { label: "Amount", value: (r) => r.amount },
+              { label: "Method", value: (r) => r.method },
+              { label: "Status", value: (r) => r.status },
+              { label: "Gateway", value: (r) => r.gateway },
+              { label: "Gateway order", value: (r) => r.gatewayOrderId },
+              { label: "Transaction ID", value: (r) => r.gatewayPaymentId },
+              { label: "Failure", value: (r) => r.failureReason },
+            ]}
+          />
+        }
       >
         <SearchFilter value={f.q} onChange={(q) => set({ q })} placeholder="Order or transaction id…" />
         <SelectFilter

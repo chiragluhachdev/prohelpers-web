@@ -8,7 +8,7 @@ import { useApi } from "@/lib/useApi";
 import { dateTime, relative, rupees, timeOnly, titleCase } from "@/lib/format";
 import {
   Avatar, Badge, Button, Card, Cell, Detail, EmptyState, ErrorNote, Field,
-  KeyValue, Modal, PageHeader, Row, SectionTitle, Spinner, StatusBadge,
+  KeyValue, Modal, PageHeader, Row, SectionTitle, Select, Spinner, StatusBadge,
   Table, Textarea,
 } from "@/components/ui";
 
@@ -77,6 +77,51 @@ export default function BookingDetailPage() {
   const [reminded, setReminded] = useState("");
   const [reassignOpen, setReassignOpen] = useState(false);
   const [reassignReason, setReassignReason] = useState("");
+  // Put a chosen helper on it, or move it on a step the app never recorded.
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignTo, setAssignTo] = useState("");
+  const [assignReason, setAssignReason] = useState("");
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [statusTo, setStatusTo] = useState("");
+  const [statusReason, setStatusReason] = useState("");
+  const [payMode, setPayMode] = useState<"CASH" | "ONLINE">("CASH");
+  const helpers = useApi<{ helpers: { id: string; name: string; phone: string; isOnline?: boolean }[] }>(
+    assignOpen ? "/api/admin/helpers?status=APPROVED&account=active&sort=name&limit=500" : null,
+  );
+
+  async function assign() {
+    setBusy(true);
+    setActionError("");
+    try {
+      await api(`/api/admin/bookings/${id}/assign`, { method: "POST", body: { helperId: assignTo, reason: assignReason } });
+      await reload();
+      setAssignOpen(false);
+      setAssignTo("");
+      setAssignReason("");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "That did not work.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setStatus() {
+    setBusy(true);
+    setActionError("");
+    try {
+      await api(`/api/admin/bookings/${id}/status`, {
+        method: "POST",
+        body: { status: statusTo, reason: statusReason, paymentMode: payMode },
+      });
+      await reload();
+      setStatusOpen(false);
+      setStatusReason("");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "That did not work.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   /** UC-C46 — take the job off this helper and look for another, on the record. */
   async function reassign() {
@@ -129,6 +174,14 @@ export default function BookingDetailPage() {
   // Admins can call off anything not yet finished (UC-C22).
   const cancellable = ["CREATED", "SEARCHING", "NO_HELPER_AVAILABLE", "ACCEPTED", "IN_PROGRESS", "COMPLETION_PENDING"].includes(task.status);
   const open = ["ACCEPTED", "IN_PROGRESS", "COMPLETION_PENDING"].includes(task.status);
+  // A helper can be put on (or swapped) any time before the work starts.
+  const assignable = ["CREATED", "SEARCHING", "NO_HELPER_AVAILABLE", "ACCEPTED"].includes(task.status);
+  // The next steps an admin can record when the app was not used for them.
+  const nextSteps: { value: string; label: string }[] = [
+    ...(task.status === "ACCEPTED" ? [{ value: "IN_PROGRESS", label: "Started" }] : []),
+    ...(["IN_PROGRESS", "COMPLETION_PENDING"].includes(task.status) ? [{ value: "COMPLETED", label: "Completed" }] : []),
+    ...(task.status === "COMPLETED" && task.paymentStatus !== "PAID" ? [{ value: "PAID", label: "Paid" }] : []),
+  ];
   const BY: Record<string, string> = { customer: "the customer", helper: "the helper", admin: "an admin", system: "the system" };
 
   const address = [task.address?.line1, task.address?.line2, task.address?.landmark]
@@ -147,8 +200,21 @@ export default function BookingDetailPage() {
         action={
           <div className="flex items-center gap-3">
             <StatusBadge status={task.status} label={task.statusLabel} />
+            {assignable && (
+              <Button variant="secondary" onClick={() => { setAssignOpen(true); setActionError(""); }}>
+                {task.helper ? "Change helper" : "Assign helper"}
+              </Button>
+            )}
             {task.helper && ["ACCEPTED"].includes(task.status) && (
               <Button variant="secondary" onClick={() => setReassignOpen(true)}>Reassign</Button>
+            )}
+            {nextSteps.length > 0 && (
+              <Button
+                variant="secondary"
+                onClick={() => { setStatusTo(nextSteps[0].value); setStatusOpen(true); setActionError(""); }}
+              >
+                Change status
+              </Button>
             )}
             {cancellable && <Button variant="danger" onClick={() => setCancelOpen(true)}>Cancel booking</Button>}
           </div>
@@ -205,7 +271,7 @@ export default function BookingDetailPage() {
           <Card>
             <SectionTitle title="People" />
             <div className="grid gap-4 sm:grid-cols-2">
-              <PersonCard role="Customer" person={task.customer} />
+              <PersonCard role="Customer" person={task.customer} href={task.customer?.id ? `/admin/customers/${task.customer.id}` : undefined} />
               <PersonCard role="Helper" person={task.helper} href={task.helper ? `/admin/helpers/${task.helper.id}` : undefined} />
             </div>
           </Card>
@@ -235,6 +301,9 @@ export default function BookingDetailPage() {
               <Detail label="Status" value={<StatusBadge status={task.status} label={task.statusLabel} />} />
               <Detail label="Scheduled for" value={`${dateTime(task.scheduledAt)} · ${task.durationMins} mins`} />
               <Detail label="Society" value={task.address?.society ? titleCase(task.address.society.replace(/_/g, " ")) : "—"} />
+              {!!(task.address as { groupName?: string } | undefined)?.groupName && (
+                <Detail label="Flat type" value={(task.address as { groupName?: string }).groupName} />
+              )}
               {/* A copy taken at booking time — the customer editing their saved address later does not change it. */}
               <Detail label="Address, as booked" value={address || "—"} />
               <Detail label="City / PIN" value={[task.address?.city, task.address?.pincode].filter(Boolean).join(" · ") || "—"} />
@@ -520,6 +589,75 @@ export default function BookingDetailPage() {
             <Button variant="ghost" onClick={() => setReassignOpen(false)}>Keep as is</Button>
             <Button disabled={!reassignReason.trim() || busy} onClick={reassign}>
               {busy ? "Moving…" : "Find another helper"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={assignOpen}
+        title={task.helper ? "Give this booking to another helper" : "Assign a helper"}
+        subtitle={
+          task.helper
+            ? `${task.helper.name} is taken off it and told. The new helper and the customer are notified, and the customer gets a new start code.`
+            : "The helper and the customer are notified straight away, and the search stops."
+        }
+        onClose={() => setAssignOpen(false)}
+      >
+        <div className="grid gap-4">
+          {actionError && <ErrorNote>{actionError}</ErrorNote>}
+          <Field label="Helper">
+            <Select value={assignTo} onChange={(e) => setAssignTo(e.target.value)}>
+              <option value="">{helpers.loading ? "Loading helpers…" : "Choose an approved helper"}</option>
+              {(helpers.data?.helpers ?? [])
+                .filter((h) => h.id !== task.helper?.id)
+                .map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} · {h.phone}{h.isOnline ? " · online" : ""}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+          <Field label="Note (optional, kept on the booking)">
+            <Textarea rows={2} value={assignReason} onChange={(e) => setAssignReason(e.target.value)} placeholder="Customer asked for this helper." />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setAssignOpen(false)}>Cancel</Button>
+            <Button disabled={!assignTo || busy} onClick={assign}>{busy ? "Assigning…" : "Assign"}</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={statusOpen}
+        title="Change booking status"
+        subtitle="For when the helper or customer did not do it in the app. It is recorded on the booking with your note, and both are notified."
+        onClose={() => setStatusOpen(false)}
+      >
+        <div className="grid gap-4">
+          {actionError && <ErrorNote>{actionError}</ErrorNote>}
+          <Field label="Mark as">
+            <Select value={statusTo} onChange={(e) => setStatusTo(e.target.value)}>
+              {nextSteps.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </Select>
+          </Field>
+          {statusTo === "PAID" && (
+            <Field label="How was it paid?">
+              <Select value={payMode} onChange={(e) => setPayMode(e.target.value as "CASH" | "ONLINE")}>
+                <option value="CASH">To the helper (cash / UPI) — the helper owes Pro Helper its share</option>
+                <option value="ONLINE">To Pro Helper — Pro Helper owes the helper their earning</option>
+              </Select>
+            </Field>
+          )}
+          <Field label="Why? (required)">
+            <Textarea rows={2} value={statusReason} onChange={(e) => setStatusReason(e.target.value)} placeholder="Helper finished the job but the app did not close it." />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setStatusOpen(false)}>Cancel</Button>
+            <Button disabled={!statusTo || statusReason.trim().length < 3 || busy} onClick={setStatus}>
+              {busy ? "Saving…" : "Save"}
             </Button>
           </div>
         </div>

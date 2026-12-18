@@ -8,6 +8,7 @@ import {
   Badge, Button, Card, Cell, Detail, EmptyState, ErrorNote, Field, Input,
   Modal, PageHeader, Row, SectionTitle, Select, SkeletonRows, Table, Tabs, Textarea, Toggle,
 } from "@/components/ui";
+import { ExportButton } from "@/components/export";
 
 type Promo = {
   _id: string;
@@ -132,7 +133,33 @@ export default function PromosPage() {
       <PageHeader
         title="Promo codes"
         subtitle="Discounts the platform funds. Helpers are always paid in full — a code never comes out of their earnings."
-        action={<Button onClick={startNew}>New code</Button>}
+        action={
+          <div className="flex items-center gap-2">
+            <ExportButton<Promo>
+              filename="promo-codes"
+              rows={promos}
+              columns={[
+                { label: "Code", value: (r) => r.code },
+                { label: "Description", value: (r) => r.description },
+                { label: "Type", value: (r) => r.type },
+                { label: "Value", value: (r) => r.value },
+                { label: "Max discount", value: (r) => r.maxDiscount },
+                { label: "Min bill", value: (r) => r.minBill },
+                { label: "Starts", value: (r) => r.startsAt },
+                { label: "Ends", value: (r) => r.endsAt },
+                { label: "Max uses", value: (r) => r.maxUses },
+                { label: "Per customer", value: (r) => r.maxUsesPerCustomer },
+                { label: "Who", value: (r) => r.eligibility },
+                { label: "Active", value: (r) => r.active ? "Yes" : "No" },
+                { label: "Used", value: (r) => r.usage?.used },
+                { label: "Reversed", value: (r) => r.usage?.reversed },
+                { label: "Discount given", value: (r) => r.usage?.discountGiven },
+                { label: "Created", value: (r) => r.createdAt },
+              ]}
+            />
+            <Button onClick={startNew}>New code</Button>
+          </div>
+        }
       />
 
       {error && <div className="mb-4"><ErrorNote>{error}</ErrorNote></div>}

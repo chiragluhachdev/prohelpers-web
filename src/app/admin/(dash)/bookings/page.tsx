@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApi } from "@/lib/useApi";
 import { dateTime, relative, rupees } from "@/lib/format";
@@ -13,11 +14,12 @@ import {
 import {
   DateFilter, FilterBar, Pagination, SearchFilter, SelectFilter, type FilterOptions,
 } from "@/components/filters";
+import { ExportButton, fetchAllPages } from "@/components/export";
 
 type Booking = {
   id: string; code: string; status: string; statusLabel: string; services: string[];
   total: number; bookingType?: "instant" | "scheduled"; scheduledAt: string; createdAt: string; area: string;
-  customer: { name: string } | null; helper: { name: string } | null;
+  customer: { id?: string; name: string; phone?: string } | null; helper: { id?: string; name: string; phone?: string } | null;
   /** Open well past its expected finish (UC-C18), and who called it off (UC-C22). */
   overdue?: boolean; cancelledBy?: string | null;
 };
@@ -81,7 +83,29 @@ function BookingsView() {
         activeCount={activeCount}
         onReset={reset}
         summary={data ? `${data.total} booking${data.total === 1 ? "" : "s"}` : undefined}
-        actions={<ColumnToggle />}
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButton<Booking>
+              filename="bookings"
+              load={() => fetchAllPages<Booking>(`/api/admin/bookings?${query}`, "bookings")}
+              columns={[
+                { label: "Booking", value: (b) => b.code },
+                { label: "Services", value: (b) => b.services.join(", ") },
+                { label: "Customer", value: (b) => b.customer?.name },
+                { label: "Customer phone", value: (b) => b.customer?.phone },
+                { label: "Helper", value: (b) => b.helper?.name },
+                { label: "Helper phone", value: (b) => b.helper?.phone },
+                { label: "Type", value: (b) => b.bookingType },
+                { label: "Scheduled", value: (b) => b.scheduledAt },
+                { label: "Status", value: (b) => b.statusLabel },
+                { label: "Value", value: (b) => b.total },
+                { label: "Area", value: (b) => b.area },
+                { label: "Created", value: (b) => b.createdAt },
+              ]}
+            />
+            <ColumnToggle />
+          </div>
+        }
       >
         {(f.customer || f.helper) && (
           <button
@@ -181,8 +205,36 @@ function BookingsView() {
                     <span className="mt-0.5 block truncate text-xs text-ink-muted">{b.services.join(", ")}</span>
                   </Cell>
                 )}
-                {isVisible("customer") && <Cell className="text-ink-soft">{b.customer?.name || "—"}</Cell>}
-                {isVisible("helper") && <Cell className="text-ink-soft">{b.helper?.name || <span className="text-ink-muted">Unassigned</span>}</Cell>}
+                {isVisible("customer") && (
+                  <Cell className="text-ink-soft">
+                    {b.customer?.id ? (
+                      <Link
+                        href={`/admin/customers/${b.customer.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-medium text-forest-700 hover:underline"
+                      >
+                        {b.customer.name || "—"}
+                      </Link>
+                    ) : (
+                      b.customer?.name || "—"
+                    )}
+                  </Cell>
+                )}
+                {isVisible("helper") && (
+                  <Cell className="text-ink-soft">
+                    {b.helper?.id ? (
+                      <Link
+                        href={`/admin/helpers/${b.helper.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-medium text-forest-700 hover:underline"
+                      >
+                        {b.helper.name}
+                      </Link>
+                    ) : (
+                      b.helper?.name || <span className="text-ink-muted">Unassigned</span>
+                    )}
+                  </Cell>
+                )}
                 {isVisible("scheduled") && (
                   <Cell className="whitespace-nowrap text-[13px] text-ink-soft">
                     {dateTime(b.scheduledAt)}

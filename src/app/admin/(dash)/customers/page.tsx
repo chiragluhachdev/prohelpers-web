@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { DateFilter, FilterBar, Pagination, SearchFilter, SelectFilter } from "@/components/filters";
 import { useColumns } from "@/lib/useColumns";
+import { ExportButton, fetchAllPages } from "@/components/export";
 
 type Customer = {
   id: string; name: string; phone: string; photoUrl?: string;
@@ -84,7 +85,24 @@ function CustomersView() {
         activeCount={activeCount}
         onReset={reset}
         summary={data ? `${data.total} customer${data.total === 1 ? "" : "s"}` : undefined}
-        actions={<ColumnToggle />}
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButton<Customer>
+              filename="customers"
+              load={() => fetchAllPages<Customer>(`/api/admin/customers?${apiQuery({ ...f })}`, "customers")}
+              columns={[
+                { label: "Name", value: (r) => r.name },
+                { label: "Phone", value: (r) => r.phone },
+                { label: "Status", value: (r) => r.accountStatus },
+                { label: "Bookings", value: (r) => r.bookings },
+                { label: "Spend", value: (r) => r.spend },
+                { label: "Last booking", value: (r) => r.lastBookingAt },
+                { label: "Joined", value: (r) => r.createdAt },
+              ]}
+            />
+            <ColumnToggle />
+          </div>
+        }
       >
         <SearchFilter value={f.q} onChange={(q) => set({ q })} placeholder="Name or phone…" />
         <SelectFilter

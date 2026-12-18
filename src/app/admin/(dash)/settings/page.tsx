@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, apiUpload } from "@/lib/api";
+import { refreshBrand } from "@/lib/brand";
 import { useApi } from "@/lib/useApi";
 import { dateTime, titleCase } from "@/lib/format";
 import { apiQuery } from "@/lib/useFilters";
@@ -17,7 +18,7 @@ type SettingField = {
   key: string;
   label: string;
   suffix?: string;
-  type?: "number" | "text" | "boolean" | "select" | "lines";
+  type?: "number" | "text" | "boolean" | "select" | "lines" | "image";
   help?: string;
   /** For type "select". */
   choices?: { value: string; label: string }[];
@@ -29,6 +30,14 @@ type SettingField = {
 
 /** Grouped so the page reads like a policy document, not a key/value dump. */
 const GROUPS: { title: string; blurb: string; keys: SettingField[] }[] = [
+  {
+    title: "Branding",
+    blurb: "The name and logo shown in the customer, helper and partner apps, on the referral invite page and here. The icon and name under it on a phone's home screen are part of the installed app — those change with the next app update.",
+    keys: [
+      { key: "app_name", label: "App name", type: "text", help: "E.g. Pro Helper. Every screen that says the name uses this." },
+      { key: "app_logo_url", label: "App logo", type: "image", help: "A square PNG with a transparent background works best (at least 512×512). Empty: the built-in PH logo." },
+    ],
+  },
   {
     title: "Matching",
     blurb: "How an instant booking finds its helper. The search stays open for a set time: available helpers are alerted as soon as they can take it, and anyone who has not answered is reminded until they accept, decline, or the search closes.",
@@ -338,7 +347,11 @@ const GROUPS: { title: string; blurb: string; keys: SettingField[] }[] = [
         help: "Shown when a helper drops a job they accepted. \"Something else\" is always offered last.",
       },
       {
-        key: "auto_cancel_no_helper_hours", label: "System closes a search that found nobody, if not retried within",
+        key: "auto_cancel_no_helper_instant_minutes", label: "Instant booking: system closes a search that found nobody after",
+        suffix: "minutes (0 = use the hours below)",
+      },
+      {
+        key: "auto_cancel_no_helper_hours", label: "Booking for later: system closes a search that found nobody, if not retried within",
         suffix: "hours (0 = never)",
       },
     ],
@@ -480,6 +493,23 @@ export default function SettingsPage() {
     ? Object.keys(draft).some((k) => String(draft[k]) !== String(data.settings[k]))
     : false;
 
+  const [uploading, setUploading] = useState(false);
+  async function uploadLogo(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setSaveError("");
+    try {
+      const res = await apiUpload<{ url: string }>("/api/admin/settings/logo", file);
+      await reload();
+      setDraft((d) => ({ ...d, app_logo_url: res.url }));
+      setAuditVersion((v) => v + 1);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not upload the logo.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function save() {
     setBusy(true);
     setSaveError("");
@@ -490,6 +520,7 @@ export default function SettingsPage() {
       }
       await api("/api/admin/settings", { method: "PUT", body: patch });
       await reload();
+      if ("app_name" in patch || "app_logo_url" in patch) void refreshBrand();
       setAuditVersion((v) => v + 1);
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
@@ -542,6 +573,47 @@ export default function SettingsPage() {
                       {(choices ?? []).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                     </select>
                   </Field>
+                ) :
+                type === "image" ? (
+                  <div key={key} className="sm:col-span-2">
+                    <Field label={label} hint={help}>
+                      <div className="flex items-center gap-3">
+                        <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-[12px] border border-line bg-sunken">
+                          {draft[key] ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={String(draft[key])} alt="" className="h-full w-full object-contain" />
+                          ) : (
+                            <span className="text-[11px] text-ink-muted">PH</span>
+                          )}
+                        </div>
+                        <div className="grid flex-1 gap-2">
+                          <Input
+                            type="text"
+                            placeholder="https://… or upload"
+                            value={String(draft[key] ?? "")}
+                            onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                          />
+                          <div className="flex items-center gap-2">
+                            <label className="inline-flex h-8 cursor-pointer items-center rounded-[9px] border border-line-strong bg-surface px-3 text-[13px] font-medium text-ink hover:bg-sunken">
+                              {uploading ? "Uploading…" : "Upload image"}
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                className="hidden"
+                                disabled={uploading}
+                                onChange={(e) => void uploadLogo(e.target.files?.[0])}
+                              />
+                            </label>
+                            {!!draft[key] && (
+                              <Button size="sm" variant="ghost" onClick={() => setDraft((d) => ({ ...d, [key]: "" }))}>
+                                Use the built-in logo
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </Field>
+                  </div>
                 ) :
                 type === "lines" ? (
                   <div key={key} className="sm:col-span-2 lg:col-span-3">

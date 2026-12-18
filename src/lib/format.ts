@@ -1,8 +1,15 @@
-export const rupees = (n: number | undefined | null, withPaise = false) =>
-  `₹${(n ?? 0).toLocaleString("en-IN", {
-    minimumFractionDigits: withPaise ? 2 : 0,
-    maximumFractionDigits: withPaise ? 2 : 0,
+/**
+ * ₹1,234 — or ₹1,234.50 when there are paise. Whole rupees used to be forced
+ * everywhere, so ₹44.02 owed showed as ₹44 and finance figures looked rounded.
+ */
+export const rupees = (n: number | undefined | null, withPaise = false) => {
+  const v = Number(n ?? 0);
+  const paise = withPaise || Math.round(Math.abs(v) * 100) % 100 !== 0;
+  return `₹${v.toLocaleString("en-IN", {
+    minimumFractionDigits: paise ? 2 : 0,
+    maximumFractionDigits: paise ? 2 : 0,
   })}`;
+};
 
 export const shortDate = (d?: string | Date | null) =>
   d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—";

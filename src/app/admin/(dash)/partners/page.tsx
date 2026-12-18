@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useApi } from "@/lib/useApi";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
@@ -14,10 +14,12 @@ import {
 import { FilterBar, Pagination, SearchFilter } from "@/components/filters";
 import { DeleteAccountModal } from "@/components/DeleteAccountModal";
 import { useColumns } from "@/lib/useColumns";
+import { ExportButton, fetchAllPages } from "@/components/export";
+import { rupees } from "@/lib/format";
 
 type Partner = {
   id: string; name: string; phone: string;
-  status: string; createdAt: string; referralCode: string;
+  status: string; createdAt: string; referralCode: string; balance?: number;
 };
 
 type Payload = {
@@ -72,7 +74,23 @@ function PartnersView() {
         activeCount={activeCount}
         onReset={reset}
         summary={data ? `${data.total} partner${data.total === 1 ? "" : "s"}` : undefined}
-        actions={<ColumnToggle />}
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButton<Partner>
+              filename="partners"
+              load={() => fetchAllPages<Partner>(`/api/admin/partners?${apiQuery({ ...f })}`, "partners")}
+              columns={[
+                { label: "Name", value: (p) => p.name },
+                { label: "Phone", value: (p) => p.phone },
+                { label: "Code", value: (p) => p.referralCode },
+                { label: "Balance", value: (p) => p.balance ?? 0 },
+                { label: "Status", value: (p) => p.status },
+                { label: "Joined", value: (p) => p.createdAt },
+              ]}
+            />
+            <ColumnToggle />
+          </div>
+        }
       >
         <SearchFilter value={f.q} onChange={(q) => set({ q })} placeholder="Name or phone…" />
       </FilterBar>
@@ -100,14 +118,19 @@ function PartnersView() {
               <Row key={p.id}>
                 {isVisible("partner") && (
                   <Cell>
-                    <div className="flex items-center gap-3">
+                    <Link href={`/admin/partners/${p.id}`} className="flex items-center gap-3 hover:underline">
                       <Avatar name={p.name} />
-                      <span className="font-medium">{p.name}</span>
-                    </div>
+                      <span className="font-medium text-forest-700">{p.name}</span>
+                    </Link>
                   </Cell>
                 )}
                 {isVisible("phone") && <Cell className="tabular text-ink-soft">{p.phone}</Cell>}
-                {isVisible("code") && <Cell className="font-mono text-sm tracking-widest">{p.referralCode || "—"}</Cell>}
+                {isVisible("code") && (
+                  <Cell>
+                    <span className="font-mono text-sm tracking-widest">{p.referralCode || "—"}</span>
+                    {p.balance != null && <p className="text-xs text-ink-muted">Balance {rupees(p.balance)}</p>}
+                  </Cell>
+                )}
                 {isVisible("status") && <Cell><StatusBadge status={p.status} /></Cell>}
                 {isVisible("joined") && <Cell className="whitespace-nowrap text-[13px] text-ink-muted">{relative(p.createdAt)}</Cell>}
                 <Cell className="text-right">

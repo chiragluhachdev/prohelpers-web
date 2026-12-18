@@ -8,6 +8,7 @@ import {
   Modal, PageHeader, Row, SkeletonRows, Table, Toggle,
 } from "@/components/ui";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { ExportButton } from "@/components/export";
 
 type Category = {
   _id: string;
@@ -114,6 +115,20 @@ export default function CategoriesPage() {
         activeCount={[q, status].filter(Boolean).length}
         onReset={() => { setQ(""); setStatus(""); }}
         summary={`${categories.length} of ${allCategories.length}`}
+        actions={
+          <ExportButton<Category>
+            filename="categories"
+            rows={categories}
+            columns={[
+              { label: "Name", value: (r) => r.name },
+              { label: "Active", value: (r) => r.active ? "Yes" : "No" },
+              { label: "Coming soon", value: (r) => r.comingSoon ? "Yes" : "No" },
+              { label: "Services", value: (r) => r.serviceCount ?? "" },
+              { label: "Live services", value: (r) => r.liveServiceCount ?? "" },
+              { label: "Order", value: (r) => r.sortOrder },
+            ]}
+          />
+        }
       >
         <SearchFilter value={q} onChange={setQ} placeholder="Name or icon…" />
         <SelectFilter

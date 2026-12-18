@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -8,6 +9,7 @@ import { rupees, dateTime } from "@/lib/format";
 import { apiQuery, useFilters } from "@/lib/useFilters";
 import { useColumns } from "@/lib/useColumns";
 import { DateFilter, FilterBar, Pagination, SearchFilter, SelectFilter } from "@/components/filters";
+import { ExportButton, fetchAllPages } from "@/components/export";
 import {
   Badge, Button, Card, Cell, EmptyState, ErrorNote, KeyValue, Modal,
   PageHeader, Row, SectionTitle, SkeletonRows, Stat, Table, Textarea,
@@ -22,6 +24,9 @@ type Pricing = {
 type Owed = {
   helperId: string; name: string; phone: string; jobs: number; amount: number;
   paymentDetails: { method?: string; upiId?: string; accountNo?: string; ifsc?: string } | null;
+  /** Dues payments the helper reported, waiting to be checked on the Dues payments page. */
+  pendingPayments?: number;
+  pendingAmount?: number;
 };
 
 type Finance = {
@@ -37,6 +42,7 @@ type Finance = {
   ledger: Record<string, { total: number; rows: number }>;
   commissionOwed: Owed[];
   payoutsOwed: Owed[];
+  waiting?: { duesPayments: number; duesAmount: number; withdrawals: number };
 };
 
 type Txn = {
@@ -126,6 +132,24 @@ export default function FinancePage() {
           tone={payoutTotal > 0 ? "amber" : "green"}
         />
       </div>
+
+      {/* Payments and withdrawals people are waiting on — each one is answered on its own page. */}
+      {data.waiting && (data.waiting.duesPayments > 0 || data.waiting.withdrawals > 0) && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[11px] border border-amber-300/60 bg-amber-50 px-4 py-3 text-[13px] text-ink">
+          {data.waiting.duesPayments > 0 && (
+            <span>
+              <strong>{data.waiting.duesPayments}</strong> dues payment{data.waiting.duesPayments === 1 ? "" : "s"} ({rupees(data.waiting.duesAmount)}) waiting for you to check.{" "}
+              <Link href="/admin/dues-payments" className="font-semibold text-forest-700 underline">Review payments</Link>
+            </span>
+          )}
+          {data.waiting.withdrawals > 0 && (
+            <span>
+              <strong>{data.waiting.withdrawals}</strong> withdrawal{data.waiting.withdrawals === 1 ? "" : "s"} to send.{" "}
+              <Link href="/admin/redemptions?status=PROCESSING" className="font-semibold text-forest-700 underline">Review withdrawals</Link>
+            </span>
+          )}
+        </div>
+      )}
 
       {/* ----------------------------------------------------- payment split */}
       <div className="mt-3 grid grid-cols-2 gap-3">
@@ -227,6 +251,8 @@ export default function FinancePage() {
         rows={data.commissionOwed.filter(matchesOwed)}
         onSettle={(row) => { setSettling({ row, kind: "commission" }); setSettleError(""); }}
         actionLabel="Mark settled"
+        showPending
+        exportName="commission-owed"
       />
 
       {/* ----------------------------------------------------- payouts owed */}
@@ -239,6 +265,7 @@ export default function FinancePage() {
           rows={data.payoutsOwed.filter(matchesOwed)}
           onSettle={(row) => { setSettling({ row, kind: "payout" }); setSettleError(""); }}
           actionLabel="Mark sent"
+          exportName="payouts-owed"
         />
       </div>
 
@@ -287,21 +314,36 @@ export default function FinancePage() {
 
 /** The commission-owed and payouts-owed tables are the same shape, mirrored. */
 function OwedTable({
-  title, blurb, emptyTitle, emptyBody, rows, onSettle, actionLabel,
+  title, blurb, emptyTitle, emptyBody, rows, onSettle, actionLabel, showPending, exportName,
 }: {
   title: string; blurb: string; emptyTitle: string; emptyBody: string;
   rows: Owed[]; onSettle: (row: Owed) => void; actionLabel: string;
+  showPending?: boolean; exportName: string;
 }) {
   const router = useRouter();
   return (
     <div className="mt-6">
-      <SectionTitle title={title} />
+      <div className="flex items-start justify-between gap-3">
+        <SectionTitle title={title} />
+        <ExportButton<Owed>
+          filename={exportName}
+          rows={rows}
+          columns={[
+            { label: "Helper", value: (h) => h.name },
+            { label: "Phone", value: (h) => h.phone },
+            { label: "Payout details", value: (h) => payoutLine(h.paymentDetails) || "" },
+            { label: "Jobs", value: (h) => h.jobs },
+            { label: "Amount", value: (h) => h.amount },
+            ...(showPending ? [{ label: "Waiting to confirm", value: (h: Owed) => h.pendingAmount || 0 }] : []),
+          ]}
+        />
+      </div>
       <p className="-mt-1 mb-3 text-[13px] text-ink-muted">{blurb}</p>
       <Card padded={false}>
         {rows.length === 0 ? (
           <EmptyState title={emptyTitle} body={emptyBody} />
         ) : (
-          <Table head={["Helper", "Payout details", "Jobs", "Amount", ""]}>
+          <Table head={["Helper", "Payout details", "Jobs", "Amount", ...(showPending ? ["Paid, waiting to confirm"] : []), ""]}>
             {rows.map((h) => {
               const payout = payoutLine(h.paymentDetails);
               return (
@@ -315,6 +357,21 @@ function OwedTable({
                   </Cell>
                   <Cell className="tabular text-[13px] text-ink-soft">{h.jobs}</Cell>
                   <Cell className="tabular whitespace-nowrap font-semibold">{rupees(h.amount)}</Cell>
+                  {showPending && (
+                    <Cell className="text-[13px]">
+                      {h.pendingPayments ? (
+                        <Link
+                          href="/admin/dues-payments"
+                          onClick={(e) => e.stopPropagation()}
+                          className="font-medium text-forest-700 underline"
+                        >
+                          {rupees(h.pendingAmount || 0)} · {h.pendingPayments} payment{h.pendingPayments === 1 ? "" : "s"}
+                        </Link>
+                      ) : (
+                        <span className="text-ink-muted">—</span>
+                      )}
+                    </Cell>
+                  )}
                   <Cell className="text-right">
                     <Button
                       size="sm"
@@ -387,7 +444,34 @@ function TransactionsPanel() {
         activeCount={activeCount}
         onReset={() => setF({ status: "all", method: "all", q: "", helper: "", range: "", from: "", to: "", page: "1" })}
         summary={data ? `${data.total} transaction${data.total === 1 ? "" : "s"}` : undefined}
-        actions={<ColumnToggle />}
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButton<Txn>
+              filename="transactions"
+              load={() => fetchAllPages<Txn>(`/api/admin/finance/transactions?${query}`, "transactions")}
+              columns={[
+                { label: "Booking", value: (x) => x.code },
+                { label: "Services", value: (x) => x.services.map((sv) => sv.name).join(", ") },
+                { label: "Customer", value: (x) => x.customer?.name },
+                { label: "Customer phone", value: (x) => x.customer?.phone },
+                { label: "Helper", value: (x) => x.helper?.name },
+                { label: "Helper phone", value: (x) => x.helper?.phone },
+                { label: "Total", value: (x) => x.pricing?.total },
+                { label: "Services amount", value: (x) => x.pricing?.servicesAmount },
+                { label: "Platform fee", value: (x) => x.pricing?.platformFee },
+                { label: "Discount", value: (x) => x.pricing?.discount },
+                { label: "Helper commission", value: (x) => x.pricing?.helperCommission },
+                { label: "Helper payout", value: (x) => x.pricing?.helperPayout },
+                { label: "Payment status", value: (x) => x.paymentStatus },
+                { label: "Paid via", value: (x) => x.paymentMode },
+                { label: "Confirmed by", value: (x) => x.paidByRole },
+                { label: "Completed", value: (x) => x.completedAt },
+                { label: "Paid", value: (x) => x.paidAt },
+              ]}
+            />
+            <ColumnToggle />
+          </div>
+        }
       >
         <SearchFilter value={f.q} onChange={(q) => set({ q })} placeholder="Code, customer or helper…" />
         <SelectFilter

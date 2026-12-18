@@ -2,16 +2,19 @@
 
 import { useState } from "react";
 
-const PACKAGE = "in.prohelper.app";
-const PLAY_URL = `https://play.google.com/store/apps/details?id=${PACKAGE}`;
 
 /**
  * Where the button goes: the link set in the admin panel (Settings → App
- * download link), else the build-time env, else the Play Store. A Play link
- * carries the code as the install referrer.
+ * download link), else the build-time env. A Play link carries the code as the
+ * install referrer.
+ *
+ * There is no Play Store fallback any more: the app is not listed there yet,
+ * so sending people to it showed "Item not found". With no link set the page
+ * says so instead of opening a dead end.
  */
 function downloadUrl(code: string, configured: string) {
-  const base = configured || process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL || PLAY_URL;
+  const base = configured || process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL || "";
+  if (!base) return "";
   if (!code || !/play\.google\.com/.test(base)) return base;
   const sep = base.includes("?") ? "&" : "?";
   return `${base}${sep}referrer=${encodeURIComponent(`ref=${code}`)}`;
@@ -30,15 +33,22 @@ export function JoinActions({ code, downloadUrl: configured = "" }: { code: stri
     }
   }
 
+  const href = downloadUrl(code, configured);
   return (
     <div className="mt-6 grid gap-2.5">
-      <a
-        href={downloadUrl(code, configured)}
-        onClick={() => void copy()}
-        className="flex h-11 items-center justify-center rounded-[10px] bg-forest-700 text-sm font-semibold text-white hover:bg-forest-800"
-      >
-        Download the app
-      </a>
+      {href ? (
+        <a
+          href={href}
+          onClick={() => void copy()}
+          className="flex h-11 items-center justify-center rounded-[10px] bg-forest-700 text-sm font-semibold text-white hover:bg-forest-800"
+        >
+          Download the app
+        </a>
+      ) : (
+        <p className="rounded-[10px] bg-sunken px-3 py-2.5 text-center text-sm text-ink-soft">
+          The download link is not ready yet — ask the person who shared this to send you the app.
+        </p>
+      )}
       {code && (
         <a
           href={`prohelper://referral?code=${encodeURIComponent(code)}`}

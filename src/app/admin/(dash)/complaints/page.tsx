@@ -12,6 +12,7 @@ import {
   PageHeader, Row, Select, SkeletonRows, Spinner, Stat, Table, Textarea, type Tone,
 } from "@/components/ui";
 import type { Complaint } from "@/components/AccountPanels";
+import { ExportButton, fetchAllPages } from "@/components/export";
 
 type Payload = {
   complaints: Complaint[];
@@ -116,6 +117,28 @@ function ComplaintsView() {
         activeCount={activeCount}
         onReset={reset}
         summary={data ? `${data.total} complaint${data.total === 1 ? "" : "s"}` : undefined}
+        actions={
+          <ExportButton<Complaint>
+            filename="complaints"
+            load={() => fetchAllPages<Complaint>(`/api/admin/complaints?${apiQuery({ ...f })}`, "complaints")}
+            columns={[
+              { label: "Code", value: (r) => r.code },
+              { label: "Raised", value: (r) => r.at },
+              { label: "By", value: (r) => r.by?.name },
+              { label: "By phone", value: (r) => r.by?.phone },
+              { label: "By role", value: (r) => r.by?.role },
+              { label: "About", value: (r) => r.against?.name },
+              { label: "Booking", value: (r) => r.taskCode || r.task?.code },
+              { label: "Subject", value: (r) => r.category },
+              { label: "Message", value: (r) => r.message },
+              { label: "Status", value: (r) => r.status },
+              { label: "Escalated", value: (r) => r.escalated ? "Yes" : "No" },
+              { label: "Assigned to", value: (r) => r.assignedTo?.name },
+              { label: "Resolution", value: (r) => r.resolution },
+              { label: "Handled", value: (r) => r.handledAt },
+            ]}
+          />
+        }
       >
         <SearchFilter value={f.q} onChange={(q) => set({ q })} placeholder="Code, booking, name or words…" />
         <SelectFilter

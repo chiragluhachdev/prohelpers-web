@@ -8,6 +8,7 @@ import {
   Badge, Button, Card, Cell, EmptyState, ErrorNote, Field, Input,
   Modal, PageHeader, Row, SectionTitle, Select, SkeletonRows, Table, Tabs, Toggle,
 } from "@/components/ui";
+import { ExportButton } from "@/components/export";
 
 type PriceRow = {
   code: string; name: string; listPrice: number; price: number;
@@ -26,6 +27,15 @@ type Locality = {
   fixedCount: number;
   addresses: number;
   prices: PriceRow[];
+  /** Flat types (2 BHK…) priced on their own. */
+  groups?: FlatGroup[];
+  groupPrices?: { code: string; name: string; prices: { code: string; price: number; fixed: boolean }[] }[];
+};
+
+type FlatGroup = {
+  code: string; name: string; sortOrder?: number;
+  adjust: "none" | "percent" | "flat"; adjustValue: number;
+  prices: { serviceCode: string; price: number }[];
 };
 
 type Payload = {
@@ -159,7 +169,27 @@ export default function LocalitiesPage() {
       <PageHeader
         title="Locality pricing"
         subtitle="Every place you serve, with its own prices. A service with no fixed price in a locality uses that locality's fallback."
-        action={<Button onClick={() => openDetails("new")}>Add locality</Button>}
+        action={
+          <div className="flex items-center gap-2">
+            <ExportButton<{ l: Locality; p: PriceRow }>
+              filename="locality-prices"
+              rows={(data?.localities ?? []).flatMap((l) => l.prices.map((p) => ({ l, p })))}
+              columns={[
+                { label: "Locality", value: (r) => r.l.name },
+                { label: "Code", value: (r) => r.l.code },
+                { label: "Area", value: (r) => r.l.area },
+                { label: "City", value: (r) => r.l.city },
+                { label: "Pincode", value: (r) => r.l.pincode },
+                { label: "Active", value: (r) => (r.l.active ? "Yes" : "No") },
+                { label: "Service", value: (r) => r.p.name },
+                { label: "List price", value: (r) => r.p.listPrice },
+                { label: "Price here", value: (r) => r.p.price },
+                { label: "Set by", value: (r) => r.p.source },
+              ]}
+            />
+            <Button onClick={() => openDetails("new")}>Add locality</Button>
+          </div>
+        }
       />
 
       {error && <div className="mb-4"><ErrorNote>{error}</ErrorNote></div>}
@@ -212,6 +242,14 @@ export default function LocalitiesPage() {
               locality={current}
               localities={localities}
               onEditDetails={() => openDetails("edit")}
+              onSaved={reload}
+            />
+          )}
+          {current && (
+            <FlatTypes
+              key={`groups:${current.code}:${current.pricing?.version ?? 0}`}
+              locality={current}
+              services={services}
               onSaved={reload}
             />
           )}
@@ -533,6 +571,169 @@ function PriceList({
         )}
       </Modal>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------ flat types */
+
+type GroupDraft = { code: string; name: string; adjust: FlatGroup["adjust"]; adjustValue: string; prices: Record<string, string> };
+
+/**
+ * Flat types in one society — 2 BHK, 3 BHK… The customer picks one with their
+ * address. Each type costs the society's price moved by its adjustment, or a
+ * fixed price per service where one is typed in.
+ */
+function FlatTypes({
+  locality,
+  services,
+  onSaved,
+}: {
+  locality: Locality;
+  services: { code: string; name: string; basePrice: number }[];
+  onSaved: () => Promise<void> | void;
+}) {
+  const initial = (): GroupDraft[] =>
+    (locality.groups || []).map((g) => ({
+      code: g.code,
+      name: g.name,
+      adjust: g.adjust || "none",
+      adjustValue: String(g.adjustValue ?? 0),
+      prices: Object.fromEntries((g.prices || []).map((p) => [p.serviceCode, String(p.price)])),
+    }));
+  const [groups, setGroups] = useState<GroupDraft[]>(initial);
+  const [open, setOpen] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const dirty = JSON.stringify(groups) !== JSON.stringify(initial());
+
+  /** The society's own price for a service, as its price list resolves it. */
+  const basePrice = (code: string) => locality.prices.find((p) => p.code === code)?.price ?? 0;
+  /** What this flat type would charge, with what is typed right now. */
+  const priceFor = (g: GroupDraft, code: string) => {
+    const typed = g.prices[code];
+    if (typed !== undefined && typed !== "") return Number(typed) || 0;
+    const base = basePrice(code);
+    const v = Number(g.adjustValue) || 0;
+    if (g.adjust === "percent") return Math.max(0, Math.round(base * (1 + v / 100) * 100) / 100);
+    if (g.adjust === "flat") return Math.max(0, Math.round((base + v) * 100) / 100);
+    return base;
+  };
+
+  const update = (i: number, patch: Partial<GroupDraft>) => setGroups((list) => list.map((g, j) => (j === i ? { ...g, ...patch } : g)));
+
+  async function save() {
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/api/admin/localities/${locality.code}/groups`, {
+        method: "PUT",
+        body: {
+          groups: groups.map((g) => ({
+            code: g.code || undefined,
+            name: g.name,
+            adjust: g.adjust,
+            adjustValue: Number(g.adjustValue) || 0,
+            prices: Object.entries(g.prices)
+              .filter(([, v]) => v !== "")
+              .map(([serviceCode, price]) => ({ serviceCode, price: Number(price) })),
+          })),
+        },
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+      await onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That did not save.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card className="mt-5">
+      <div className="mb-1 flex flex-wrap items-start justify-between gap-3">
+        <SectionTitle title={`Flat types in ${locality.name}`} />
+        <div className="flex items-center gap-2">
+          {saved && <Badge tone="green">Saved</Badge>}
+          <Button size="sm" variant="secondary" onClick={() => { setGroups((l) => [...l, { code: "", name: "", adjust: "none", adjustValue: "0", prices: {} }]); setOpen(groups.length); }}>
+            Add flat type
+          </Button>
+        </div>
+      </div>
+      <p className="mb-4 text-[13px] text-ink-muted">
+        E.g. 2 BHK and 3 BHK. Customers in this society pick one when they add their address, and are charged its prices. Leave this empty
+        to charge everyone the same.
+      </p>
+      {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
+
+      {groups.length === 0 ? (
+        <p className="rounded-[10px] bg-sunken px-3 py-3 text-[13px] text-ink-muted">No flat types — everyone here pays the price list above.</p>
+      ) : (
+        <div className="grid gap-3">
+          {groups.map((g, i) => (
+            <div key={i} className="rounded-[11px] border border-line p-3">
+              <div className="grid gap-3 sm:grid-cols-[1fr_200px_140px_auto] sm:items-end">
+                <Field label="Name">
+                  <Input value={g.name} placeholder="2 BHK" onChange={(e) => update(i, { name: e.target.value })} />
+                </Field>
+                <Field label="Price compared to the list above">
+                  <select
+                    value={g.adjust}
+                    onChange={(e) => update(i, { adjust: e.target.value as GroupDraft["adjust"] })}
+                    className="h-10 w-full rounded-[9px] border border-line-strong bg-surface px-2.5 text-sm text-ink focus:border-forest-500 focus:outline-none"
+                  >
+                    <option value="none">Same prices</option>
+                    <option value="percent">More / less by %</option>
+                    <option value="flat">More / less by ₹</option>
+                  </select>
+                </Field>
+                <Field label={g.adjust === "percent" ? "% (− for less)" : g.adjust === "flat" ? "₹ (− for less)" : "—"}>
+                  <Input type="number" disabled={g.adjust === "none"} value={g.adjustValue} onChange={(e) => update(i, { adjustValue: e.target.value })} />
+                </Field>
+                <div className="flex gap-2 pb-0.5">
+                  <Button size="sm" variant="secondary" onClick={() => setOpen(open === i ? null : i)}>
+                    {open === i ? "Hide prices" : "Prices"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setGroups((l) => l.filter((_, j) => j !== i))}>Remove</Button>
+                </div>
+              </div>
+              {open === i && (
+                <div className="mt-3">
+                  <p className="mb-2 text-[12px] text-ink-muted">Type a price to fix it for this flat type; leave blank to use the rule above.</p>
+                  <Table head={["Service", "Society price", `${g.name || "This type"} pays`, "Fixed price"]}>
+                    {services.map((sv) => (
+                      <Row key={sv.code}>
+                        <Cell className="text-[13px]">{sv.name}</Cell>
+                        <Cell className="tabular text-[13px] text-ink-muted">{rupees(basePrice(sv.code))}</Cell>
+                        <Cell className="tabular text-[13px] font-medium">{rupees(priceFor(g, sv.code))}</Cell>
+                        <Cell>
+                          <Input
+                            type="number"
+                            min={0}
+                            className="h-8 w-28"
+                            placeholder="—"
+                            value={g.prices[sv.code] ?? ""}
+                            onChange={(e) => update(i, { prices: { ...g.prices, [sv.code]: e.target.value } })}
+                          />
+                        </Cell>
+                      </Row>
+                    ))}
+                  </Table>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 flex justify-end gap-2">
+        {dirty && <Button variant="ghost" onClick={() => setGroups(initial())}>Undo changes</Button>}
+        <Button disabled={!dirty || saving || groups.some((g) => !g.name.trim())} onClick={save}>
+          {saving ? "Saving…" : "Save flat types"}
+        </Button>
+      </div>
+    </Card>
   );
 }
 

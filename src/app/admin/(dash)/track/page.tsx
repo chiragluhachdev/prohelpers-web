@@ -10,6 +10,7 @@ import {
   PageHeader, Row, SkeletonRows, Spinner, StatusBadge, Table, Tabs,
 } from "@/components/ui";
 import { DateFilter, FilterBar, Pagination, SearchFilter, SelectFilter } from "@/components/filters";
+import { ExportButton, fetchAllPages } from "@/components/export";
 
 type Req = {
   helperId: string | null; helperName: string; helperPhone: string;
@@ -75,6 +76,32 @@ function TrackView() {
         activeCount={activeCount}
         onReset={reset}
         summary={data ? `${data.total} booking${data.total === 1 ? "" : "s"}` : undefined}
+        actions={
+          /* One row per alert sent, so who was asked and how they answered can be sorted in a sheet. */
+          <ExportButton<{ t: TrackedTask; r: Req | null }>
+            filename="request-tracking"
+            load={async () =>
+              (await fetchAllPages<TrackedTask>(`/api/admin/track?${apiQuery({ ...f })}`, "tasks")).flatMap(
+                (t): { t: TrackedTask; r: Req | null }[] => (t.requests.length ? t.requests.map((r) => ({ t, r })) : [{ t, r: null }]),
+              )
+            }
+            columns={[
+              { label: "Booking", value: (x) => x.t.code },
+              { label: "Status", value: (x) => x.t.statusLabel },
+              { label: "Services", value: (x) => x.t.services.join(", ") },
+              { label: "Customer", value: (x) => x.t.customer?.name },
+              { label: "Created", value: (x) => x.t.createdAt },
+              { label: "Assigned to", value: (x) => x.t.helper?.name },
+              { label: "Helper alerted", value: (x) => x.r?.helperName },
+              { label: "Helper phone", value: (x) => x.r?.helperPhone },
+              { label: "Round", value: (x) => x.r?.round },
+              { label: "Distance km", value: (x) => x.r?.distanceKm },
+              { label: "Sent", value: (x) => x.r?.sentAt },
+              { label: "Answer", value: (x) => x.r?.status },
+              { label: "Answered", value: (x) => x.r?.respondedAt },
+            ]}
+          />
+        }
       >
         <SearchFilter value={f.q} onChange={(q) => set({ q })} placeholder="Code, customer or any helper…" />
         <SelectFilter

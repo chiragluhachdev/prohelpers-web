@@ -14,6 +14,7 @@ import {
 import {
   DateFilter, FilterBar, Pagination, SearchFilter, SelectFilter, type FilterOptions,
 } from "@/components/filters";
+import { ExportButton, fetchAllPages } from "@/components/export";
 
 type Helper = {
   id: string; name: string; phone: string; photoUrl?: string;
@@ -69,7 +70,30 @@ function HelpersView() {
         activeCount={activeCount}
         onReset={reset}
         summary={data ? `${data.total} helper${data.total === 1 ? "" : "s"}` : undefined}
-        actions={<ColumnToggle />}
+        actions={
+          <div className="flex items-center gap-2">
+            <ExportButton<Helper>
+              filename="helpers"
+              load={() => fetchAllPages<Helper>(`/api/admin/helpers?${apiQuery({ ...f })}`, "helpers")}
+              columns={[
+                { label: "Name", value: (r) => r.name },
+                { label: "Phone", value: (r) => r.phone },
+                { label: "Verification", value: (r) => r.approvalStatus },
+                { label: "Account", value: (r) => r.accountStatus },
+                { label: "KYC", value: (r) => r.kycStatus },
+                { label: "Services", value: (r) => r.services.join(", ") },
+                { label: "Area", value: (r) => r.serviceArea?.label },
+                { label: "Online", value: (r) => r.isOnline ? "Yes" : "No" },
+                { label: "Rating", value: (r) => r.rating },
+                { label: "Ratings", value: (r) => r.ratingCount },
+                { label: "Jobs done", value: (r) => r.completedJobs },
+                { label: "Submitted", value: (r) => r.submittedAt },
+                { label: "Joined", value: (r) => r.createdAt },
+              ]}
+            />
+            <ColumnToggle />
+          </div>
+        }
       >
         <SearchFilter value={f.q} onChange={(q) => set({ q })} placeholder="Name or phone…" />
         <SelectFilter

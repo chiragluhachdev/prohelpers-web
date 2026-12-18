@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { Avatar, Button, Spinner } from "@/components/ui";
 import { Logo } from "@/components/logo";
+import { useBrand } from "@/lib/brand";
 import { NotificationBell } from "@/components/NotificationBell";
 
 const NAV = [
@@ -20,7 +21,7 @@ const NAV = [
   { href: "/admin/finance", label: "Finance", icon: "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
   { href: "/admin/partners", label: "Partners", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm14 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" },
   { href: "/admin/dues-payments", label: "Dues payments", icon: "M2 9h20M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm4 10h4" },
-  { href: "/admin/redemptions", label: "Redemptions", icon: "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
+  { href: "/admin/redemptions", label: "Withdrawals", icon: "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
   { href: "/admin/bookings", label: "Bookings", icon: "M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" },
   { href: "/admin/complaints", label: "Complaints", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10ZM12 7v4m0 3h.01" },
   { href: "/admin/open-tasks", label: "Open tasks", icon: "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" },
@@ -30,6 +31,7 @@ const NAV = [
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut } = useAuth();
+  const brand = useBrand();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -45,9 +47,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* ------------------------------------------------------- sidebar */}
       <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 flex-col border-r border-line bg-surface md:flex">
         <div className="flex items-center gap-2.5 px-5 py-5">
-          <Logo size={30} />
+          <Logo size={30} src={brand.logoUrl} alt={brand.name} />
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Pro Helper</p>
+            <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{brand.name}</p>
             <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">Admin</p>
           </div>
           <NotificationBell />
@@ -100,7 +102,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* -------------------------------------------------- mobile header */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface/90 px-4 py-2.5 backdrop-blur md:hidden">
-          <Logo size={26} />
+          <Logo size={26} src={brand.logoUrl} alt={brand.name} />
           <div className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto">
           {NAV.map((item) => (
             <Link

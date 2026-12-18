@@ -49,3 +49,21 @@ export async function api<T = unknown>(path: string, { method = "GET", body, sig
 
   return payload as T;
 }
+
+/** A file upload (multipart) through the same token and error handling. */
+export async function apiUpload<T = unknown>(path: string, file: File, field = "file"): Promise<T> {
+  const token = tokenStore.get();
+  const form = new FormData();
+  form.append(field, file);
+  const res = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = payload?.error ?? {};
+    throw new ApiError(res.status, err.message || "Upload failed.", err.code);
+  }
+  return payload as T;
+}

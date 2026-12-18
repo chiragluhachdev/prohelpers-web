@@ -9,6 +9,7 @@ import {
   Badge, Button, Card, Cell, EmptyState, ErrorNote,
   PageHeader, Row, SkeletonRows, Stat, StatusBadge, Table, Tabs,
 } from "@/components/ui";
+import { ExportButton } from "@/components/export";
 
 type OpenTask = {
   id: string; code: string; status: string; statusLabel: string;
@@ -80,6 +81,29 @@ export default function OpenTasksPage() {
                 data.rule.repeatMinutes ? ` every ${data.rule.repeatMinutes} min, up to ${data.rule.maxReminders} times` : " once"
               }.`
             : "Jobs a helper has that aren't closed yet."
+        }
+        action={
+          <ExportButton<OpenTask>
+            filename="open-tasks"
+            rows={data?.tasks ?? []}
+            columns={[
+              { label: "Booking", value: (r) => r.code },
+              { label: "Status", value: (r) => r.statusLabel },
+              { label: "Services", value: (r) => r.services.join(", ") },
+              { label: "Type", value: (r) => r.bookingType },
+              { label: "Customer", value: (r) => r.customer?.name },
+              { label: "Customer phone", value: (r) => r.customer?.phone },
+              { label: "Helper", value: (r) => r.helper?.name },
+              { label: "Helper phone", value: (r) => r.helper?.phone },
+              { label: "Area", value: (r) => r.area },
+              { label: "Scheduled", value: (r) => r.scheduledAt },
+              { label: "Started", value: (r) => r.startedAt },
+              { label: "Expected end", value: (r) => r.expectedEndAt },
+              { label: "Minutes late", value: (r) => r.lateMinutes },
+              { label: "Overdue", value: (r) => (r.overdue ? "Yes" : "No") },
+              { label: "Reminders", value: (r) => r.reminders },
+            ]}
+          />
         }
       />
 

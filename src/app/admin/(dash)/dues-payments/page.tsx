@@ -10,6 +10,7 @@ import {
   Modal, PageHeader, Row, Spinner, StatusBadge, Table, SkeletonRows, Textarea,
 } from "@/components/ui";
 import { FilterBar, Pagination, SelectFilter } from "@/components/filters";
+import { ExportButton, fetchAllPages } from "@/components/export";
 
 type DuesRequest = {
   id: string;
@@ -31,9 +32,11 @@ type Payload = { requests: DuesRequest[]; pending: number; total: number; page: 
 const DEFAULTS = { status: "PENDING", page: "1" };
 
 /*
- * Helpers report "I've paid" from the app — by UPI to Pro Helper's ID, or in
- * cash. Check the money arrived (bank / UPI app), then approve: the amount
- * you confirm comes off what they owe. If only part arrived, approve that part.
+ * Helpers report "I've paid" from the app — by UPI to Pro Helper's ID (older
+ * reports may say cash). Check the money arrived (bank / UPI app), then
+ * approve: the amount you confirm comes off what they owe. If only part
+ * arrived, approve that part; if more arrived than they owe, approve all of
+ * it — the extra is owed back to them and they can withdraw it.
  */
 function DuesPaymentsView() {
   const { values: f, set, reset, activeCount } = useFilters(DEFAULTS);
@@ -73,7 +76,7 @@ function DuesPaymentsView() {
   }
 
   const n = Number(amount);
-  const amountOk = n > 0 && target != null && n <= target.owedNow;
+  const amountOk = n > 0 && target != null;
 
   return (
     <>
@@ -86,6 +89,25 @@ function DuesPaymentsView() {
         activeCount={activeCount}
         onReset={reset}
         summary={data ? `${data.total} payment${data.total === 1 ? "" : "s"}${data.pending ? ` · ${data.pending} waiting` : ""}` : undefined}
+        actions={
+          <ExportButton<DuesRequest>
+            filename="dues-payments"
+            load={() => fetchAllPages<DuesRequest>(`/api/admin/dues-payments?${apiQuery({ ...f })}`, "requests")}
+            columns={[
+              { label: "Reported", value: (r) => r.createdAt },
+              { label: "Helper", value: (r) => r.helper?.name },
+              { label: "Phone", value: (r) => r.helper?.phone },
+              { label: "Says paid", value: (r) => r.amount },
+              { label: "Confirmed", value: (r) => r.approvedAmount },
+              { label: "Method", value: (r) => r.method },
+              { label: "Transaction ID", value: (r) => r.reference },
+              { label: "Owes now", value: (r) => r.owedNow },
+              { label: "Status", value: (r) => r.status },
+              { label: "Reason", value: (r) => r.rejectionReason },
+              { label: "Reviewed by", value: (r) => r.processedBy },
+            ]}
+          />
+        }
       >
         <SelectFilter
           label="Status"
@@ -184,7 +206,10 @@ function DuesPaymentsView() {
                 <Input type="number" inputMode="decimal" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
               </Field>
               {target && n > target.owedNow && (
-                <p className="text-xs text-rose-600">They only owe {rupees(target.owedNow)} now — enter at most that.</p>
+                <p className="text-xs text-ink-soft">
+                  They owe {rupees(target.owedNow)} now. {rupees(Math.round((n - target.owedNow) * 100) / 100)} more than that arrived — it will be
+                  shown as money Pro Helper owes them, and they can withdraw it.
+                </p>
               )}
               <div className="flex justify-end gap-2">
                 <Button variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => setRejecting(true)}>Reject</Button>
