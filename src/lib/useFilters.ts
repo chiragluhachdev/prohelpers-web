@@ -42,7 +42,9 @@ export function useFilters<K extends string>(defaults: FilterValues<K>) {
     (patch: Partial<FilterValues<K>>) => {
       const next = new URLSearchParams(params.toString());
       for (const [key, value] of Object.entries(patch) as [K, string | undefined][]) {
-        if (value === undefined || value === "" || value === defaults[key]) next.delete(key);
+        // "All" is an empty value. Where a page starts on something else (Waiting),
+        // it has to stay in the URL, or the page would fall back to its default.
+        if (value === undefined || value === defaults[key]) next.delete(key);
         else next.set(key, value);
       }
       if (!("page" in patch)) next.delete("page");

@@ -19,6 +19,8 @@ import { ExportButton, fetchAllPages } from "@/components/export";
 type Helper = {
   id: string; name: string; phone: string; photoUrl?: string;
   accountStatus: string; approvalStatus: string; kycStatus: string;
+  /** Sent back for a fix: still with the helper, or back from them. */
+  correction?: "WAITING" | "RESUBMITTED" | "CLOSED" | null;
   services: string[]; serviceArea?: { label?: string; radiusKm?: number };
   isOnline: boolean; rating: number; ratingCount: number; completedJobs: number;
   submittedAt?: string; createdAt: string;
@@ -26,7 +28,7 @@ type Helper = {
 
 type Payload = { helpers: Helper[]; counts: Record<string, number>; total: number; page: number; pages: number };
 
-const STATUSES = ["", "PENDING_VERIFICATION", "APPROVED", "REJECTED", "DRAFT", "BLOCKED"] as const;
+const STATUSES = ["", "PENDING_VERIFICATION", "CORRECTION", "APPROVED", "REJECTED", "DRAFT", "BLOCKED"] as const;
 
 const DEFAULTS = {
   status: "", q: "", online: "", account: "", kyc: "", service: "", society: "",
@@ -60,7 +62,7 @@ function HelpersView() {
           onChange={(next) => set({ status: next })}
           tabs={STATUSES.map((key) => ({
             key,
-            label: key === "" ? "All" : titleCase(key),
+            label: key === "" ? "All" : key === "CORRECTION" ? "Correction asked" : titleCase(key),
             count: key === "" ? undefined : data?.counts?.[key],
           }))}
         />
@@ -79,6 +81,7 @@ function HelpersView() {
                 { label: "Name", value: (r) => r.name },
                 { label: "Phone", value: (r) => r.phone },
                 { label: "Verification", value: (r) => r.approvalStatus },
+                { label: "Correction", value: (r) => r.correction === "WAITING" ? "Asked" : r.correction === "RESUBMITTED" ? "Sent back" : "" },
                 { label: "Account", value: (r) => r.accountStatus },
                 { label: "KYC", value: (r) => r.kycStatus },
                 { label: "Services", value: (r) => r.services.join(", ") },
@@ -196,6 +199,8 @@ function HelpersView() {
                   <Cell>
                     <div className="flex flex-wrap gap-1.5">
                       <StatusBadge status={h.approvalStatus} />
+                      {h.correction === "WAITING" && <Badge tone="amber">Correction asked</Badge>}
+                      {h.correction === "RESUBMITTED" && <Badge tone="sky">Corrected — check again</Badge>}
                       {h.accountStatus === "blocked" && <Badge tone="rose">Blocked</Badge>}
                     </div>
                   </Cell>

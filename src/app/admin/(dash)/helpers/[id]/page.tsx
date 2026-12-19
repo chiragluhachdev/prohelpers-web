@@ -20,6 +20,18 @@ type Doc = {
   originalName?: string; mimeType?: string; createdAt: string;
 };
 
+/** One time the application was sent back (or turned down), and what the helper did about it. */
+type Correction = {
+  kind: "CORRECTION" | "REJECTED";
+  reason: string;
+  askedAt: string;
+  askedByName: string;
+  resubmittedAt: string | null;
+  state: "WAITING" | "RESUBMITTED" | "CLOSED";
+  /** null: asked before changes were recorded. */
+  changes: { label: string; from?: string; to?: string }[] | null;
+};
+
 type Detail = {
   helper: {
     id: string; name: string; phone: string; email?: string; photoUrl?: string;
@@ -40,6 +52,7 @@ type Detail = {
     paymentDetails?: { method?: "UPI" | "BANK"; upiId?: string; accountNo?: string; ifsc?: string };
   } | null;
   documents: Doc[];
+  corrections?: Correction[];
   tasks: { id: string; code: string; status: string; statusLabel: string; services: string[]; total: number; scheduledAt: string }[];
   ratings: {
     _id: string; stars: number; comment?: string; createdAt: string;
@@ -54,12 +67,68 @@ type Detail = {
     completedJobs: number; gross: number; commission: number; netEarning: number;
     adjustments: number; paid: number; payable: number; outstanding: number; balance: number;
   };
+  /** The figure at the top of their wallet: + theirs to withdraw, − theirs to pay. */
+  wallet?: { balance: number; pendingPayment: number; pendingWithdrawal: number };
   ledger?: {
     id: string; txnId: string; type: string; direction: "CREDIT" | "DEBIT"; amount: number;
     source: string; status: string; note: string; taskCode: string; at: string;
   }[];
   earnings: Record<string, number>;
 };
+
+/** What was asked, whether it has come back, and what is different now. */
+function CorrectionsCard({ corrections }: { corrections: Correction[] }) {
+  return (
+    <Card>
+      <SectionTitle title={`Corrections (${corrections.length})`} />
+      <div className="divide-y divide-line">
+        {corrections.map((c, i) => (
+          <div key={`${c.askedAt}-${i}`} className="py-4 first:pt-0 last:pb-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={c.state === "WAITING" ? "amber" : c.state === "RESUBMITTED" ? "green" : "slate"}>
+                {c.state === "WAITING"
+                  ? "Waiting for the helper"
+                  : c.state === "RESUBMITTED"
+                    ? "Sent back by the helper"
+                    : "Approved without being sent back"}
+              </Badge>
+              <span className="text-xs text-ink-muted">
+                {c.kind === "REJECTED" ? "Rejected" : "Asked"} {dateTime(c.askedAt)}{c.askedByName ? ` by ${c.askedByName}` : ""}
+                {c.resubmittedAt ? ` · sent back ${dateTime(c.resubmittedAt)}` : ""}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-ink">
+              <span className="text-ink-muted">{c.kind === "REJECTED" ? "Rejected because: " : "You asked: "}</span>
+              {c.reason || "—"}
+            </p>
+            {c.changes === null ? (
+              <p className="mt-2 text-[13px] text-ink-muted">What changed was not recorded for this one.</p>
+            ) : c.changes.length === 0 ? (
+              <p className="mt-2 text-[13px] text-ink-muted">
+                {c.state === "WAITING" ? "Nothing changed yet." : "The helper did not change anything."}
+              </p>
+            ) : (
+              <div className="mt-2.5 rounded-[9px] bg-sunken px-3 py-2.5">
+                <p className="mb-1.5 text-[12px] font-medium text-ink-muted">
+                  {c.state === "WAITING" ? "Changed so far (not sent back yet)" : "What the helper changed"}
+                </p>
+                <ul className="grid gap-1 text-[13px]">
+                  {c.changes.map((ch) => (
+                    <li key={ch.label} className="text-ink-soft">
+                      <span className="font-medium text-ink">{ch.label}:</span>{" "}
+                      {ch.from ? <><span className="line-through decoration-ink-muted/60">{ch.from}</span> → </> : null}
+                      <span className="text-ink">{ch.to}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
 
 export default function HelperDetailPage() {
   const router = useRouter();
@@ -101,6 +170,10 @@ export default function HelperDetailPage() {
 
   const { helper, profile, documents } = data;
   const blocked = helper.accountStatus === "blocked";
+  const corrections = data.corrections ?? [];
+  // Until they are approved, the latest one is what this review is about.
+  const correction = profile.approvalStatus === "APPROVED" ? undefined : corrections[0];
+  const askedAt = correction ? new Date(correction.askedAt).getTime() : Infinity;
 
   return (
     <>
@@ -162,8 +235,19 @@ export default function HelperDetailPage() {
         </div>
       )}
 
+      {correction?.kind === "CORRECTION" && (
+        <div className={`mb-5 rounded-[10px] border px-3.5 py-2.5 text-sm ${correction.state === "RESUBMITTED" ? "border-forest-700/20 bg-forest-50 text-forest-800" : "border-amber-ink/20 bg-amber-bg text-amber-ink"}`}>
+          <strong className="font-semibold">
+            {correction.state === "RESUBMITTED" ? "Corrected and sent back — please check again." : "Correction asked — waiting for the helper."}
+          </strong>{" "}
+          You asked: {correction.reason}
+        </div>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="grid gap-5">
+          {corrections.length > 0 && <CorrectionsCard corrections={corrections} />}
+
           {/* ------------------------------------------------- identity */}
           <Card>
             <SectionTitle title="Identity verification" />
@@ -220,7 +304,10 @@ export default function HelperDetailPage() {
                     </a>
                     {/* Documents are approved or rejected with the helper, never one by one. */}
                     <div className="min-w-0 px-3 py-2.5">
-                      <p className="truncate text-[13px] font-medium text-ink">{titleCase(doc.type)}</p>
+                      <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
+                        <span className="truncate">{titleCase(doc.type)}</span>
+                        {new Date(doc.createdAt).getTime() > askedAt && <Badge tone="green">New since you asked</Badge>}
+                      </p>
                       <p className="truncate text-xs text-ink-muted">{relative(doc.createdAt)}</p>
                     </div>
                     {doc.remark && <p className="border-t border-line px-3 py-2 text-xs text-ink-muted">{doc.remark}</p>}
@@ -481,9 +568,16 @@ export default function HelperDetailPage() {
                 ["Platform commission", rupees(data.money?.commission)],
                 ["Adjustments", rupees(data.money?.adjustments)],
                 ["Already paid", rupees(data.money?.paid)],
-                ["Payable to helper", rupees(data.money?.payable)],
-                ["Outstanding from helper", rupees(data.money?.outstanding)],
                 ["Net earning", rupees(data.money?.netEarning)],
+                // The same single figure the helper sees in the app, bonuses included.
+                ["Wallet now", (() => {
+                  const w = data.wallet?.balance ?? 0;
+                  return (
+                    <span key="w" className={`tabular font-semibold ${w < 0 ? "text-rose-ink" : w > 0 ? "text-forest-700" : ""}`}>
+                      {rupees(w)}{w < 0 ? " · helper has to pay" : w > 0 ? " · helper can withdraw" : ""}
+                    </span>
+                  );
+                })()],
               ]}
             />
 
