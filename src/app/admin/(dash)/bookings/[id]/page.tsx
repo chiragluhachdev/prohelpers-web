@@ -34,7 +34,7 @@ type BookingDetail = {
     payoutToHelper: { amount: number; settled: boolean } | null;
     pricing: {
       servicesAmount: number; platformFee: number; platformFeePercent: number;
-      discount: number; promoCode?: string; total: number; referralCredit?: number;
+      discount: number; promoCode?: string; promoDiscount?: number; promoLabel?: string; total: number; referralCredit?: number;
       discountLabel?: string; discountPercent?: number; platformFeeLabel?: string;
       surcharge?: number; surchargeLabel?: string; gst?: number; gstPercent?: number; gstBase?: string; gstLabel?: string;
       helperCommission: number; helperCommissionPercent: number; helperPayout: number; currency?: string;
@@ -408,7 +408,10 @@ export default function BookingDetailPage() {
               {task.services.map((s) => <Detail key={s.code} label={s.name} value={money(s.amount)} mono />)}
               <Detail label="Service amount" value={money(p.servicesAmount)} mono />
               {p.discount > 0 && (
-                <Detail label={`${p.discountLabel || "Discount"}${p.discountPercent ? ` (${p.discountPercent}%)` : ""}${p.promoCode ? ` · ${p.promoCode}` : ""}`} value={`− ${money(p.discount)}`} mono />
+                <Detail label={`${p.discountLabel || "Discount"}${p.discountPercent ? ` (${p.discountPercent}%)` : ""}`} value={`− ${money(p.discount)}`} mono />
+              )}
+              {(p.promoDiscount ?? 0) > 0 && (
+                <Detail label={`Promo code${p.promoCode ? ` · ${p.promoCode}` : ""}`} value={`− ${money(p.promoDiscount)}`} mono />
               )}
               {p.platformFee > 0 && <Detail label={`${p.platformFeeLabel || "Platform fee"} (${p.platformFeePercent ?? 0}%)`} value={money(p.platformFee)} mono />}
               {(p.surcharge ?? 0) > 0 && <Detail label={p.surchargeLabel || "Special surcharge"} value={money(p.surcharge)} mono />}

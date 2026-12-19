@@ -5,7 +5,7 @@
 export const rupees = (n: number | undefined | null, withPaise = false) => {
   const v = Number(n ?? 0);
   const paise = withPaise || Math.round(Math.abs(v) * 100) % 100 !== 0;
-  return `₹${v.toLocaleString("en-IN", {
+  return `${v < 0 ? "−" : ""}₹${Math.abs(v).toLocaleString("en-IN", {
     minimumFractionDigits: paise ? 2 : 0,
     maximumFractionDigits: paise ? 2 : 0,
   })}`;

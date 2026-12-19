@@ -17,7 +17,7 @@ import {
 
 type Pricing = {
   servicesAmount: number; platformFee: number; platformFeePercent: number;
-  discount: number; total: number; helperCommission: number; helperCommissionPercent: number;
+  discount: number; promoDiscount?: number; promoCode?: string; total: number; helperCommission: number; helperCommissionPercent: number;
   helperPayout: number; currency?: string;
 };
 
@@ -34,7 +34,8 @@ type Finance = {
     bookings: number; gross: number; services: number; platformFee: number;
     commission: number; helperPayout: number;
     platformEarned: number; awaitingPayment: number; referralCredit: number;
-    discount: number; surcharge: number; gst: number;
+    /** Automatic discounts and promo codes together; promoDiscount is the promo part. */
+    discount: number; promoDiscount?: number; surcharge: number; gst: number;
     online: { bookings: number; gross: number };
     cash: { bookings: number; gross: number };
   };
@@ -117,7 +118,7 @@ export default function FinancePage() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Platform earned" value={rupees(t.platformEarned)} sub="Fee + surcharge + commission − discounts & referral credit" tone="green" />
+        <Stat label="Platform earned" value={rupees(t.platformEarned)} sub="Fee + surcharge + commission − discounts & referral credit" tone={t.platformEarned < 0 ? "amber" : "green"} />
         <Stat label="Gross booked" value={rupees(t.gross)} sub={`${t.bookings} completed bookings`} />
         <Stat
           label="Commission owed"
@@ -128,7 +129,7 @@ export default function FinancePage() {
         <Stat
           label="Payouts owed"
           value={rupees(payoutTotal)}
-          sub={data.payoutsOwed.length ? `${data.payoutsOwed.length} helpers, paid online` : "All sent"}
+          sub={data.payoutsOwed.length ? `${data.payoutsOwed.length} helper${data.payoutsOwed.length === 1 ? "" : "s"} to pay` : "All sent"}
           tone={payoutTotal > 0 ? "amber" : "green"}
         />
       </div>
@@ -218,6 +219,7 @@ export default function FinancePage() {
             items={[
               ["Services", rupees(t.services)],
               ["Discounts given", t.discount ? `− ${rupees(t.discount)}` : rupees(0)],
+              ...(t.promoDiscount ? [["of which promo codes", `− ${rupees(t.promoDiscount)}`] as [string, string]] : []),
               ["Platform fee", rupees(t.platformFee)],
               ["Surcharges", rupees(t.surcharge)],
               ["GST collected", rupees(t.gst)],
@@ -259,7 +261,7 @@ export default function FinancePage() {
       <div className="mt-6">
         <OwedTable
           title="Payouts owed to helpers"
-          blurb="Paid online, in the app — the platform holds the money and owes the helper their payout. Settling here records that it was sent (bank transfer, UPI, etc.)."
+          blurb="Jobs paid online in the app, and cash jobs where a discount or referral credit left the helper short. Settling here records that it was sent (bank transfer, UPI, etc.)."
           emptyTitle="Nothing pending"
           emptyBody="Every online-paid job has been paid out."
           rows={data.payoutsOwed.filter(matchesOwed)}
@@ -460,6 +462,8 @@ function TransactionsPanel() {
                 { label: "Services amount", value: (x) => x.pricing?.servicesAmount },
                 { label: "Platform fee", value: (x) => x.pricing?.platformFee },
                 { label: "Discount", value: (x) => x.pricing?.discount },
+                { label: "Promo code", value: (x) => x.pricing?.promoCode },
+                { label: "Promo discount", value: (x) => x.pricing?.promoDiscount },
                 { label: "Helper commission", value: (x) => x.pricing?.helperCommission },
                 { label: "Helper payout", value: (x) => x.pricing?.helperPayout },
                 { label: "Payment status", value: (x) => x.paymentStatus },
